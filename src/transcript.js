@@ -1,8 +1,21 @@
-import { createReadStream } from 'fs';
+import { createReadStream, existsSync } from 'fs';
 import { createInterface } from 'readline';
+import { isAbsolute, resolve } from 'path';
+import { platform } from 'os';
 
 export async function parseTranscript(transcriptPath) {
   if (!transcriptPath) return nullResult();
+
+  // Normalize path: MSYS2/Cygwin paths like /c/Users/... on Windows need
+  // to be converted to C:/Users/... — otherwise Node.js resolves them
+  // relative to the current drive, producing a non-existent path.
+  const normalizedPath = normalizeTranscriptPath(transcriptPath);
+
+  // Early check: if the file doesn't exist, skip without noisy stream error
+  if (!existsSync(normalizedPath)) {
+    process.stderr.write(`[ds-statusline] transcript not found: ${normalizedPath}\n`);
+    return nullResult();
+  }
 
   try {
     let totalInput = 0;
@@ -11,7 +24,7 @@ export async function parseTranscript(transcriptPath) {
     let totalCacheCreated = 0;
 
     const rl = createInterface({
-      input: createReadStream(transcriptPath, { encoding: 'utf8' }),
+      input: createReadStream(normalizedPath, { encoding: 'utf8' }),
       crlfDelay: Infinity,
     });
 
@@ -43,9 +56,45 @@ export async function parseTranscript(transcriptPath) {
       cacheCreated: totalCacheCreated > 0 ? totalCacheCreated : null,
       hitRate,
     };
-  } catch {
+  } catch (err) {
+    process.stderr.write(`[ds-statusline] transcript parse error: ${err.message}\n`);
     return nullResult();
   }
+}
+
+/**
+ * Normalize a transcript path so it works on the current platform.
+ *
+ * On Windows, MSYS2 / Cygwin / Git Bash paths like /c/Users/... are
+ * resolved by Node.js relative to the current drive (e.g. D:\c\Users\...),
+ * which doesn't exist. We detect and convert these to Windows-native paths.
+ */
+function normalizeTranscriptPath(transcriptPath) {
+  if (!transcriptPath) return transcriptPath;
+
+  // Convert backslashes to forward slashes on Windows so regex below matches
+  let p = transcriptPath;
+  if (platform() === 'win32') {
+    p = p.replace(/\\/g, '/');
+
+    // Detect MSYS2/Cygwin/Git-Bash /c/Users/... style → C:/Users/...
+    if (/^\/[a-zA-Z]\//.test(p)) {
+      const drive = p[1].toUpperCase();
+      const rest = p.slice(2);
+      return `${drive}:${rest}`;
+    }
+
+    // Detect /./C:/... or /C:/... style (some tools prefix with /)
+    if (/^\/[a-zA-Z]:\//.test(p)) {
+      return p.slice(1);
+    }
+  }
+
+  // Already absolute for the current platform — return as-is
+  if (isAbsolute(p)) return p;
+
+  // Relative path — resolve against CWD
+  return resolve(p);
 }
 
 function nullResult() {

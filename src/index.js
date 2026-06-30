@@ -10,7 +10,10 @@ export async function main() {
   const ctxPct = sessionData?.context_window?.used_percentage;
   const ctxUsedTokens = sessionData?.context_window?.used_tokens;
   const ctxMaxTokens = sessionData?.context_window?.max_tokens;
-  const transcriptPath = sessionData?.session?.transcript_path;
+  // Support both snake_case (Claude Code CLI) and camelCase keys
+  const transcriptPath = sessionData?.session?.transcript_path
+    || sessionData?.session?.transcriptPath
+    || sessionData?.transcript_path;
 
   // 2. Collect all data in parallel
   const mode = process.argv[2] || process.env.DS_STATUSLINE_MODE || 'multi';
@@ -124,15 +127,21 @@ function readStdin() {
     process.stdin.setEncoding('utf8');
 
     const onReadable = () => {
-      const chunk = process.stdin.read();
-      if (chunk !== null) data += chunk;
+      let chunk;
+      while ((chunk = process.stdin.read()) !== null) {
+        data += chunk;
+      }
+    };
+
+    const tryParse = () => {
+      if (!data.trim()) return null;
+      try { return JSON.parse(data); }
+      catch { return null; }
     };
 
     const onEnd = () => {
       cleanup();
-      if (!data.trim()) return resolve(null);
-      try { resolve(JSON.parse(data)); }
-      catch { resolve(null); }
+      resolve(tryParse());
     };
 
     const cleanup = () => {
@@ -143,7 +152,9 @@ function readStdin() {
 
     const timeout = setTimeout(() => {
       cleanup();
-      resolve(null);
+      // If data was already buffered before end arrived, try to parse it.
+      // Some runtimes (Windows) may not fire 'end' reliably within the window.
+      resolve(tryParse());
     }, 500);
 
     process.stdin.on('readable', onReadable);
