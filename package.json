@@ -1,13 +1,40 @@
 {
   "name": "ds-statusline",
   "version": "1.0.0",
-  "description": "Claude Code statusline for DeepSeek metrics, git status, and balance",
+  "description": "Claude Code 状态栏插件 — 显示 DeepSeek Token 用量、缓存命中率、Git 状态和账户余额",
   "type": "module",
   "bin": {
     "ds-statusline": "./bin/ds-statusline"
   },
+  "files": [
+    "bin/",
+    "src/",
+    "LICENSE",
+    "README.md",
+    "package.json"
+  ],
+  "keywords": [
+    "claude",
+    "claude-code",
+    "deepseek",
+    "statusline",
+    "status-bar"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZhangSzs/ds-statusline.git"
+  },
+  "homepage": "https://github.com/ZhangSzs/ds-statusline#readme",
+  "bugs": {
+    "url": "https://github.com/ZhangSzs/ds-statusline/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "prepublishOnly": "node --test"
   },
   "dependencies": {
     "cli-truncate": "^6.1.0",
