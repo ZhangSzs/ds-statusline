@@ -21,8 +21,13 @@ export async function parseTranscript(transcriptPath) {
     let totalInput = 0;
     let totalOutput = 0;
     let totalCacheRead = 0;
-    let totalCacheCreated = 0;
     let model = null;
+    // Provider detection: Anthropic and DeepSeek count cache tokens differently.
+    // - Anthropic: input_tokens includes cache_read_input_tokens as a subset,
+    //   and cache_creation_input_tokens is part of input_tokens.
+    // - DeepSeek: prompt_tokens is NEW input only; prompt_cache_hit_tokens is
+    //   a separate counter (often much larger than new input).
+    let isDeepSeekFormat = false; // set true on first event w/ DeepSeek field names
 
     const rl = createInterface({
       input: createReadStream(normalizedPath, { encoding: 'utf8' }),
@@ -36,6 +41,8 @@ export async function parseTranscript(transcriptPath) {
         // Capture model name (first occurrence — consistent across session)
         if (!model) {
           model = event.message?.model || event.model || null;
+          // Detect DeepSeek provider from model name
+          if (model && model.includes('deepseek')) isDeepSeekFormat = true;
         }
         // Claude Code saves usage in different shapes across providers.
         // Try event.message.usage first (Anthropic shape stored under message_stop / assistant),
@@ -44,23 +51,33 @@ export async function parseTranscript(transcriptPath) {
         if (u) {
           totalInput += u.input_tokens || u.prompt_tokens || 0;
           totalOutput += u.output_tokens || u.completion_tokens || 0;
-          totalCacheRead += u.cache_read_input_tokens || u.prompt_cache_hit_tokens || 0;
-          totalCacheCreated += u.cache_creation_input_tokens || u.prompt_cache_miss_tokens || 0;
+
+          if (isDeepSeekFormat) {
+            // DeepSeek: cache_hit is a separate counter from new prompt tokens
+            totalCacheRead += u.prompt_cache_hit_tokens || 0;
+          } else {
+            // Anthropic: cache_read is a subset of input_tokens
+            totalCacheRead += u.cache_read_input_tokens || 0;
+          }
         }
       } catch { /* skip malformed lines */ }
     }
 
-    const hitRate = (totalCacheRead + totalCacheCreated) > 0
-      ? totalCacheCreated === 0
-        ? 100
-        : Math.round((totalCacheRead / (totalCacheRead + totalCacheCreated)) * 100)
-      : null;
+    // Cache hit rate — formula depends on provider semantics:
+    //   Anthropic : cacheRead / totalInput  (cacheRead ⊆ input, so ≤100%)
+    //   DeepSeek  : cacheRead / (totalInput + cacheRead)  (separate counters)
+    const hitRate = isDeepSeekFormat
+      ? (totalInput + totalCacheRead) > 0
+        ? Math.round((totalCacheRead / (totalInput + totalCacheRead)) * 100)
+        : null
+      : totalInput > 0
+        ? Math.round((totalCacheRead / totalInput) * 100)
+        : null;
 
     return {
       inputTokens: totalInput > 0 ? totalInput : null,
       outputTokens: totalOutput > 0 ? totalOutput : null,
       cacheRead: totalCacheRead > 0 ? totalCacheRead : null,
-      cacheCreated: totalCacheCreated > 0 ? totalCacheCreated : null,
       hitRate,
       model,
     };
@@ -110,7 +127,6 @@ function nullResult() {
     inputTokens: null,
     outputTokens: null,
     cacheRead: null,
-    cacheCreated: null,
     hitRate: null,
     model: null,
   };
