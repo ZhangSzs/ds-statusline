@@ -51,7 +51,9 @@ export async function parseTranscript(transcriptPath) {
     }
 
     const hitRate = (totalCacheRead + totalCacheCreated) > 0
-      ? Math.round((totalCacheRead / (totalCacheRead + totalCacheCreated)) * 100)
+      ? totalCacheCreated === 0
+        ? 100
+        : Math.round((totalCacheRead / (totalCacheRead + totalCacheCreated)) * 100)
       : null;
 
     return {
