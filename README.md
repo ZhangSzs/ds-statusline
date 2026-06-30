@@ -33,12 +33,14 @@ ds-statusline
 {
   "statusLine": {
     "type": "command",
-    "command": "ds-statusline",
+    "command": "ds-statusline single",
     "padding": 0,
     "refreshInterval": 10
   }
 }
 ```
+
+显示模式通过命令参数指定：`ds-statusline single` 或 `ds-statusline multi`。
 
 重启 Claude Code 即可看到状态栏。
 
@@ -46,20 +48,20 @@ ds-statusline
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `DS_STATUSLINE_MODE` | `multi` | 显示模式: `single` 或 `multi` |
+| `DS_STATUSLINE_MODE` | `multi` | 显示模式: `single` 或 `multi`（命令行参数优先级更高） |
 | `ANTHROPIC_API_KEY` | — | DeepSeek API 密钥（用于查询余额） |
 
 无需额外配置 — `ANTHROPIC_API_KEY` 直接复用 Claude Code 已有的环境变量。
 
-> 提示：在 `~/.claude/settings.json` 的 `env` 字段中设置环境变量：
+> 提示：也可以在 `~/.claude/settings.json` 的 `env` 字段中设置环境变量：
 > ```json
 > {
 >   "env": {
->     "DS_STATUSLINE_MODE": "single",
->     "ANTHROPIC_API_KEY": "sk-xxx"
+>     "DS_STATUSLINE_MODE": "single"
 >   }
 > }
 > ```
+> 但推荐使用命令参数方式，更加直观。
 
 ## 显示效果
 

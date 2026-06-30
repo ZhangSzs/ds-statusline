@@ -19,12 +19,15 @@ export async function parseTranscript(transcriptPath) {
       if (!line.trim()) continue;
       try {
         const event = JSON.parse(line);
-        if (event.type === 'message_stop' && event.message?.usage) {
-          const u = event.message.usage;
-          totalInput += u.input_tokens || 0;
-          totalOutput += u.output_tokens || 0;
-          totalCacheRead += u.cache_read_input_tokens || 0;
-          totalCacheCreated += u.cache_creation_input_tokens || 0;
+        // Claude Code saves usage in different shapes across providers.
+        // Try event.message.usage first (Anthropic shape stored under message_stop / assistant),
+        // fall back to event.usage (OpenAI/DeepSeek shape), and support both field naming conventions.
+        const u = event.message?.usage || event.usage;
+        if (u) {
+          totalInput += u.input_tokens || u.prompt_tokens || 0;
+          totalOutput += u.output_tokens || u.completion_tokens || 0;
+          totalCacheRead += u.cache_read_input_tokens || u.prompt_cache_hit_tokens || 0;
+          totalCacheCreated += u.cache_creation_input_tokens || u.prompt_cache_miss_tokens || 0;
         }
       } catch { /* skip malformed lines */ }
     }

@@ -8,10 +8,12 @@ export async function main() {
   const sessionData = await readStdin();
   const cwd = sessionData?.workspace?.current_dir || process.cwd();
   const ctxPct = sessionData?.context_window?.used_percentage;
+  const ctxUsedTokens = sessionData?.context_window?.used_tokens;
+  const ctxMaxTokens = sessionData?.context_window?.max_tokens;
   const transcriptPath = sessionData?.session?.transcript_path;
 
   // 2. Collect all data in parallel
-  const mode = process.env.DS_STATUSLINE_MODE || 'multi';
+  const mode = process.argv[2] || process.env.DS_STATUSLINE_MODE || 'multi';
   const apiKey = process.env.ANTHROPIC_API_KEY;
 
   const [gitInfo, transcriptStats, balanceResult] = await Promise.all([
@@ -31,16 +33,27 @@ export async function main() {
     ? (balanceResult.stale ? `${balanceResult.balance}⏳` : balanceResult.balance)
     : '';
 
-  // 5. Format context
+  // 5. Build context detail (token count alongside percentage)
+  const transcriptTotal = (transcriptStats.inputTokens !== null && transcriptStats.outputTokens !== null)
+    ? transcriptStats.inputTokens + transcriptStats.outputTokens
+    : null;
+  const effectiveCtxTokens = ctxUsedTokens ?? transcriptTotal;
+  let ctxDetail = '';
+  if (effectiveCtxTokens !== null) {
+    ctxDetail = fmtToken(effectiveCtxTokens);
+    if (ctxMaxTokens) ctxDetail += `/${fmtToken(ctxMaxTokens)}`;
+  }
+
+  // 6. Format context
   const ctxStr = ctxPct !== undefined && ctxPct !== null ? `${ctxPct}%` : '-%';
 
-  // 6. Build output
+  // 7. Build output
   let output;
   if (mode === 'single') {
-    output = formatSingleLine(gitInfo, ctxStr, fmtIn, fmtOut, fmtCache, balanceStr);
+    output = formatSingleLine(gitInfo, ctxStr, ctxDetail, fmtIn, fmtOut, fmtCache, balanceStr);
   } else {
     output = formatMultiLine(
-      gitInfo, ctxStr, fmtIn, fmtOut, fmtCache, fmtCacheRead,
+      gitInfo, ctxStr, ctxDetail, fmtIn, fmtOut, fmtCache, fmtCacheRead,
       balanceStr, balanceResult.currency, ctxPct
     );
   }
@@ -50,12 +63,12 @@ export async function main() {
 
 // ─── Formatters ────────────────────────────────
 
-function formatSingleLine(git, ctx, tokIn, tokOut, cache, balance) {
+function formatSingleLine(git, ctx, ctxDetail, tokIn, tokOut, cache, balance) {
   const parts = [
     git.repo,
     git.branch,
     git.changes,
-    `| ctx:${ctx}`,
+    `| ctx:${ctx}${ctxDetail ? ` ${ctxDetail}` : ''}`,
     `tok:${tokIn}/${tokOut}`,
     `cache:${cache}`,
   ];
@@ -65,15 +78,16 @@ function formatSingleLine(git, ctx, tokIn, tokOut, cache, balance) {
   return truncate(line, cols);
 }
 
-function formatMultiLine(git, ctx, tokIn, tokOut, cache, cacheRead, balance, currency, ctxPct) {
+function formatMultiLine(git, ctx, ctxDetail, tokIn, tokOut, cache, cacheRead, balance, currency, ctxPct) {
   const lines = [];
 
   // Line 1: repo, branch, changes
   lines.push(`📂 ${git.repo}  →  ${git.branch}${git.changes ? ` (${git.changes})` : ''}`);
 
-  // Line 2: context bar + percentage
+  // Line 2: context bar + percentage + tok detail
   const bar = ctxPct !== undefined && ctxPct !== null ? renderBar(ctxPct, 15) : '─'.repeat(15);
-  lines.push(`ctx  ${ctx} ${bar}`);
+  const detailStr = ctxDetail ? `  ${ctxDetail}` : '';
+  lines.push(`ctx  ${ctx} ${bar}${detailStr}`);
 
   // Line 3: tokens
   lines.push(`tok  ${tokIn} in  /  ${tokOut} out`);
