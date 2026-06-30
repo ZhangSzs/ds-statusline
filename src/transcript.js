@@ -22,6 +22,7 @@ export async function parseTranscript(transcriptPath) {
     let totalOutput = 0;
     let totalCacheRead = 0;
     let totalCacheCreated = 0;
+    let model = null;
 
     const rl = createInterface({
       input: createReadStream(normalizedPath, { encoding: 'utf8' }),
@@ -32,6 +33,10 @@ export async function parseTranscript(transcriptPath) {
       if (!line.trim()) continue;
       try {
         const event = JSON.parse(line);
+        // Capture model name (first occurrence — consistent across session)
+        if (!model) {
+          model = event.message?.model || event.model || null;
+        }
         // Claude Code saves usage in different shapes across providers.
         // Try event.message.usage first (Anthropic shape stored under message_stop / assistant),
         // fall back to event.usage (OpenAI/DeepSeek shape), and support both field naming conventions.
@@ -55,6 +60,7 @@ export async function parseTranscript(transcriptPath) {
       cacheRead: totalCacheRead > 0 ? totalCacheRead : null,
       cacheCreated: totalCacheCreated > 0 ? totalCacheCreated : null,
       hitRate,
+      model,
     };
   } catch (err) {
     process.stderr.write(`[ds-statusline] transcript parse error: ${err.message}\n`);
@@ -104,5 +110,6 @@ function nullResult() {
     cacheRead: null,
     cacheCreated: null,
     hitRate: null,
+    model: null,
   };
 }

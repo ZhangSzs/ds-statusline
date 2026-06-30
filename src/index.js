@@ -30,6 +30,7 @@ export async function main() {
   const fmtOut = transcriptStats.outputTokens !== null ? fmtToken(transcriptStats.outputTokens) : '-';
   const fmtCache = transcriptStats.hitRate !== null ? `${transcriptStats.hitRate}%` : '-%';
   const fmtCacheRead = transcriptStats.cacheRead !== null ? fmtToken(transcriptStats.cacheRead) : '-';
+  const modelName = transcriptStats.model || '';
 
   // 4. Format balance
   const balanceStr = balanceResult.balance
@@ -53,11 +54,11 @@ export async function main() {
   // 7. Build output
   let output;
   if (mode === 'single') {
-    output = formatSingleLine(gitInfo, ctxStr, ctxDetail, fmtIn, fmtOut, fmtCache, balanceStr);
+    output = formatSingleLine(gitInfo, ctxStr, ctxDetail, fmtIn, fmtOut, fmtCache, balanceStr, modelName);
   } else {
     output = formatMultiLine(
       gitInfo, ctxStr, ctxDetail, fmtIn, fmtOut, fmtCache, fmtCacheRead,
-      balanceStr, balanceResult.currency, ctxPct
+      balanceStr, balanceResult.currency, ctxPct, modelName
     );
   }
 
@@ -66,12 +67,13 @@ export async function main() {
 
 // ─── Formatters ────────────────────────────────
 
-function formatSingleLine(git, ctx, ctxDetail, tokIn, tokOut, cache, balance) {
+function formatSingleLine(git, ctx, ctxDetail, tokIn, tokOut, cache, balance, model) {
   const parts = [
     git.repo,
     git.branch,
     git.changes,
     `| ctx:${ctx}${ctxDetail ? ` ${ctxDetail}` : ''}`,
+    model && `model:${model}`,
     `tok:${tokIn}/${tokOut}`,
     `cache:${cache}`,
   ];
@@ -81,22 +83,25 @@ function formatSingleLine(git, ctx, ctxDetail, tokIn, tokOut, cache, balance) {
   return truncate(line, cols);
 }
 
-function formatMultiLine(git, ctx, ctxDetail, tokIn, tokOut, cache, cacheRead, balance, currency, ctxPct) {
+function formatMultiLine(git, ctx, ctxDetail, tokIn, tokOut, cache, cacheRead, balance, currency, ctxPct, model) {
   const lines = [];
 
   // Line 1: repo, branch, changes
   lines.push(`📂 ${git.repo}  →  ${git.branch}${git.changes ? ` (${git.changes})` : ''}`);
 
-  // Line 2: context bar + percentage + tok detail
+  // Line 2: model
+  if (model) lines.push(`📋 model  ${model}`);
+
+  // Line 3: context bar + percentage + tok detail
   const bar = ctxPct !== undefined && ctxPct !== null ? renderBar(ctxPct, 15) : '─'.repeat(15);
   const detailStr = ctxDetail ? `  ${ctxDetail}` : '';
-  lines.push(`ctx  ${ctx} ${bar}${detailStr}`);
+  lines.push(`📊 ctx  ${ctx} ${bar}${detailStr}`);
 
   // Line 3: tokens
-  lines.push(`tok  ${tokIn} in  /  ${tokOut} out`);
+  lines.push(`📝 tok  ${tokIn} in  /  ${tokOut} out`);
 
   // Line 4: cache
-  lines.push(`cache hit  ${cache}  (${cacheRead} read)`);
+  lines.push(`📦 cache hit  ${cache}  (${cacheRead} read)`);
 
   // Line 5: balance
   if (balance) {
