@@ -1,0 +1,16 @@
+{
+  "name": "ds-statusline",
+  "version": "1.0.0",
+  "description": "Claude Code statusline for DeepSeek metrics, git status, and balance",
+  "type": "module",
+  "bin": {
+    "ds-statusline": "./bin/ds-statusline"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cli-truncate": "^6.1.0",
+    "picocolors": "^1.1.1"
+  }
+}

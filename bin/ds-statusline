@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+import { main } from '../src/index.js';
+
+try {
+  await main();
+} catch (err) {
+  process.stderr.write(`ds-statusline error: ${err.message}\n`);
+  process.exit(1);
+}
